@@ -5,7 +5,7 @@ LEFT_PATTERN = re.compile(r'(\\left)(\S*)')
 RIGHT_PATTERN = re.compile(r'(\\right)(\S*)')
 LEFT_COUNT_PATTERN = re.compile(r'\\left(?![a-zA-Z])')
 RIGHT_COUNT_PATTERN = re.compile(r'\\right(?![a-zA-Z])')
-LEFT_RIGHT_REMOVE_PATTERN = re.compile(r'\\left\.?|\\right\.?')
+LEFT_RIGHT_REMOVE_PATTERN = re.compile(r'\\left(?![a-zA-Z])\.?|\\right(?![a-zA-Z])\.?')
 
 def fix_latex_left_right(s, fix_delimiter=True):
     """

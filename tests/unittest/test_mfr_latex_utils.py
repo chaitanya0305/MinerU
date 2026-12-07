@@ -101,3 +101,15 @@ def test_pp_formulanet_decode_keeps_arrow_inside_delimited_group() -> None:
     tokenizer = SimpleNamespace(decode=lambda token_ids, skip_special_tokens: source)
     processor = SimpleNamespace(tokenizer=tokenizer)
     assert UniMERNetDecode.token2str(processor, [np.array([0, 7, 2, 1])]) == [source]
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (r"\left( x \rightarrow y", r"( x \rightarrow y"),
+        (r"\left[ a \leftarrow b \right] \right)", r"[ a \leftarrow b ] )"),
+    ],
+)
+def test_unbalanced_left_right_removal_keeps_arrow_commands(source: str, expected: str) -> None:
+    """验证 left/right 数量不平衡时只删除定界命令，不把箭头命令截成 arrow。"""
+    assert mfr_utils.fix_pp_formulanet_latex(source) == expected
