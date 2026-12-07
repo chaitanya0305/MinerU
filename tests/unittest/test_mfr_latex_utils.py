@@ -61,3 +61,43 @@ def test_pp_formulanet_fix_latex_uses_shared_mathring_repair() -> None:
 def test_latex_rm_whitespace_name_is_removed() -> None:
     """验证旧职责不符名称不再作为兼容入口保留。"""
     assert not hasattr(mfr_utils, "latex_rm_whitespace")
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        r"\frac{\left( \sum_{n \rightarrow \infty} a_n \right)}{2}",
+        r"\sqrt{\left( \lim_{x \rightarrow 0} f(x) \right)}",
+        r"{a \leftarrow {b \rightarrow c}}",
+        r"\frac{\left[ x \leftrightarrow {y} \right]}{2}",
+        r"x^{A \rightleftharpoons {B}}",
+    ],
+)
+def test_left_right_pairs_ignore_arrow_commands(source: str) -> None:
+    """验证 \\rightarrow 等箭头命令不会被当作 \\right 截断并移动。"""
+    assert mfr_utils.fix_left_right_pairs(source) == source
+    assert mfr_utils.fix_pp_formulanet_latex(source) == source
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (r"\frac{\left( a {b \right) c} d}{2}", r"\frac{\left( a {b  c} d\right)}{2}"),
+        (r"x^{\left( a {b \right)}} + y", r"x^{\left( a {b }\right)} + y"),
+        (r"\frac{\left\{ a {b \right\} c}}{2}", r"\frac{\left\{ a {b  c}\right\}}{2}"),
+        (r"\frac{\left\langle a {b \right\rangle c}}{2}", r"\frac{\left\langle a {b  c}\right\rangle}{2}"),
+        (r"{\left( a} b \right)", r"{\left( a\right)} b "),
+    ],
+)
+def test_left_right_pairs_move_right_to_end_of_left_group(source: str, expected: str) -> None:
+    """验证跨组 \\right 及其完整分隔符被移到 \\left 所在组的结束位置。"""
+    assert mfr_utils.fix_left_right_pairs(source) == expected
+
+
+def test_pp_formulanet_decode_keeps_arrow_inside_delimited_group() -> None:
+    """验证真实 processor 入口不会把 \\rightarrow 截成 rrow 并把 \\righta 追加到公式末尾。"""
+    source = r"\frac { \left( \lim _ { n \rightarrow \infty } a _ { n } \right) } { 2 }"
+
+    tokenizer = SimpleNamespace(decode=lambda token_ids, skip_special_tokens: source)
+    processor = SimpleNamespace(tokenizer=tokenizer)
+    assert UniMERNetDecode.token2str(processor, [np.array([0, 7, 2, 1])]) == [source]

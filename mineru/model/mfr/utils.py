@@ -49,7 +49,43 @@ def fix_latex_left_right(s, fix_delimiter=True):
         return LEFT_RIGHT_REMOVE_PATTERN.sub('', s)
 
 
-def fix_left_right_pairs(latex_formula):
+def _is_latex_letter(char: str) -> bool:
+    """判断字符是否属于 LaTeX 控制词名称使用的 ASCII 字母。"""
+    return ("a" <= char <= "z") or ("A" <= char <= "Z")
+
+
+def _match_left_right_command(latex_formula: str, pos: int) -> tuple[str, int] | None:
+    """识别 pos 处独立的 \\left/\\right 命令，返回命令名和含分隔符的结束位置。
+
+    \\leftarrow、\\rightarrow 等以 left/right 开头的其他命令不属于定界命令。
+    """
+    for command in ("\\left", "\\right"):
+        command_end = pos + len(command)
+        if not latex_formula.startswith(command, pos):
+            continue
+        if command_end < len(latex_formula) and _is_latex_letter(latex_formula[command_end]):
+            return None
+        return command, _delimiter_end(latex_formula, command_end)
+    return None
+
+
+def _delimiter_end(latex_formula: str, pos: int) -> int:
+    """返回 \\left/\\right 后分隔符的结束位置，分隔符可为单字符或控制序列。"""
+    while pos < len(latex_formula) and latex_formula[pos].isspace():
+        pos += 1
+    if pos >= len(latex_formula):
+        return pos
+    if latex_formula[pos] != "\\":
+        return pos + 1
+    pos += 1
+    if pos < len(latex_formula) and _is_latex_letter(latex_formula[pos]):
+        while pos < len(latex_formula) and _is_latex_letter(latex_formula[pos]):
+            pos += 1
+        return pos
+    return min(pos + 1, len(latex_formula))
+
+
+def fix_left_right_pairs(latex_formula: str) -> str:
     """
     检测并修复LaTeX公式中\\left和\\right不在同一组的情况
 
@@ -61,48 +97,32 @@ def fix_left_right_pairs(latex_formula):
     """
     # 用于跟踪花括号嵌套层级
     brace_stack = []
-    # 用于存储\left信息: (位置, 深度, 分隔符)
+    # 用于存储\left信息: (位置, 深度)
     left_stack = []
-    # 存储需要调整的\right信息: (开始位置, 结束位置, 目标位置)
+    # 存储需要调整的\right信息: (开始位置, 结束位置, 目标位置)，均为原字符串下标
     adjustments = []
 
     i = 0
     while i < len(latex_formula):
         # 检查是否是转义字符
-        if i > 0 and latex_formula[i - 1] == '\\':
-            backslash_count = 0
-            j = i - 1
-            while j >= 0 and latex_formula[j] == '\\':
-                backslash_count += 1
-                j -= 1
-
-            if backslash_count % 2 == 1:
-                i += 1
-                continue
-
-        # 检测\left命令
-        if i + 5 < len(latex_formula) and latex_formula[i:i + 5] == "\\left" and i + 5 < len(latex_formula):
-            delimiter = latex_formula[i + 5]
-            left_stack.append((i, len(brace_stack), delimiter))
-            i += 6  # 跳过\left和分隔符
+        if is_escaped(latex_formula, i):
+            i += 1
             continue
 
-        # 检测\right命令
-        elif i + 6 < len(latex_formula) and latex_formula[i:i + 6] == "\\right" and i + 6 < len(latex_formula):
-            delimiter = latex_formula[i + 6]
+        command = _match_left_right_command(latex_formula, i)
+        if command is not None:
+            name, command_end = command
+            if name == "\\left":
+                left_stack.append((i, len(brace_stack)))
+            elif left_stack:
+                left_pos, left_depth = left_stack.pop()
 
-            if left_stack:
-                left_pos, left_depth, left_delim = left_stack.pop()
-
-                # 如果\left和\right不在同一花括号深度
+                # 如果\left和\right不在同一花括号深度，把\right及其分隔符移到\left所在组的结束位置
                 if left_depth != len(brace_stack):
-                    # 找到\left所在花括号组的结束位置
                     target_pos = find_group_end(latex_formula, left_pos, left_depth)
                     if target_pos != -1:
-                        # 记录需要移动的\right
-                        adjustments.append((i, i + 7, target_pos))
-
-            i += 7  # 跳过\right和分隔符
+                        adjustments.append((i, command_end, target_pos))
+            i = command_end
             continue
 
         # 处理花括号
@@ -114,21 +134,22 @@ def fix_left_right_pairs(latex_formula):
 
         i += 1
 
-    # 应用调整，从后向前处理以避免索引变化
     if not adjustments:
         return latex_formula
 
-    result = list(latex_formula)
-    adjustments.sort(reverse=True, key=lambda x: x[0])
-
+    # 基于原字符串一次性重建，避免删除和插入互相改变下标
+    removed = set()
+    insertions = {}
     for start, end, target in adjustments:
-        # 提取\right部分
-        right_part = result[start:end]
-        # 从原位置删除
-        del result[start:end]
-        # 在目标位置插入
-        result.insert(target, ''.join(right_part))
+        removed.update(range(start, end))
+        insertions.setdefault(target, []).append(latex_formula[start:end])
 
+    result = []
+    for index, char in enumerate(latex_formula):
+        result.extend(insertions.get(index, ()))
+        if index not in removed:
+            result.append(char)
+    result.extend(insertions.get(len(latex_formula), ()))
     return ''.join(result)
 
 
