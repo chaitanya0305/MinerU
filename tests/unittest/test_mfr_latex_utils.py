@@ -193,3 +193,19 @@ def test_pp_preserves_baseline_formulas(source: str) -> None:
     """验证原先无需移动的宏、注释、原样文本和矩阵示例在 PP 中保持原文。"""
     assert mfr_utils.fix_left_right_pairs(source) == source
     assert mfr_utils.fix_pp_formulanet_latex(source) == source
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (r"f\upharpoonright_{A}", r"f\upharpoonright_{A}"),
+        (r"\upharpoonleft x", r"\upharpoonleft x"),
+        (r"a \upuparrows b", r"a \upuparrows b"),
+        (r"\uparrow \updownarrow \uplus \upsilon", r"\uparrow \updownarrow \uplus \upsilon"),
+        (r"\upalpha + \upupsilon", r"\alpha + \upsilon"),
+    ],
+)
+def test_remove_up_commands_keeps_builtin_up_symbols(source: str, expected: str) -> None:
+    """验证只去掉 upgreek 前缀，KaTeX 内置的 up 开头符号命令保持原样。"""
+    assert mfr_utils.remove_up_commands(source) == expected
+    assert mfr_utils.fix_pp_formulanet_latex(source) == expected

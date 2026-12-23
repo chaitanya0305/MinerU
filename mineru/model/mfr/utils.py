@@ -308,11 +308,15 @@ def fix_mathring_font_arguments(s: str) -> str:
     return MATHRING_FONT_ARGUMENT_PATTERN.sub(_replace, s)
 
 
+# KaTeX 内置、本身以 up 开头的命令，去掉前缀会变成未定义命令。
+_BUILTIN_UP_COMMAND_SUFFIXES = frozenset({"arrow", "downarrow", "lus", "silon", "harpoonleft", "harpoonright", "uparrows"})
+
+
 def remove_up_commands(s: str) -> str:
     """Remove unnecessary up commands from LaTeX code."""
     UP_PATTERN = re.compile(r'\\up([a-zA-Z]+)')
     s = UP_PATTERN.sub(
-        lambda m: m.group(0) if m.group(1) in ["arrow", "downarrow", "lus", "silon"] else f"\\{m.group(1)}", s
+        lambda m: m.group(0) if m.group(1) in _BUILTIN_UP_COMMAND_SUFFIXES else f"\\{m.group(1)}", s
     )
     return s
 
